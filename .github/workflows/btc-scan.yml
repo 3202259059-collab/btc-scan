@@ -2,7 +2,7 @@ name: btc-scan
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "0 * * * 1-5"  # 工作日（GitHub 用 UTC，与北京时间有 8 小时偏移）
   workflow_dispatch:
 
 concurrency:
