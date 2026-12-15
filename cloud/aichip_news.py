@@ -170,12 +170,16 @@ def fetch_news(state):
     cutoff = now - timedelta(hours=window)
     items = []
     local_seen = set()
+    errors = 0
+    total = 0
     for c in ac.COMPANIES:
         for lang in ("en", "zh"):
+            total += 1
             q = c[lang]
             try:
                 rows = btcnews._rss(q, lang, limit=12)
             except Exception as e:  # noqa: BLE001
+                errors += 1
                 print(f"[rss] {q} {lang} fail: {str(e)[:100]}", file=sys.stderr)
                 continue
             for r in rows:
@@ -195,13 +199,13 @@ def fetch_news(state):
                 })
             time.sleep(0.25)
     items.sort(key=lambda x: x["time"], reverse=True)
-    return items, now, window
+    return items, now, window, errors, total
 
 
 def main():
     state = _load_state()
     try:
-        items, now, window = fetch_news(state)
+        items, now, window, errors, total = fetch_news(state)
     except Exception as e:  # noqa: BLE001
         print("fetch news failed:", e, file=sys.stderr)
         return 1
@@ -256,6 +260,8 @@ def main():
             lines.append(f"· {it['symbol']}｜{title}（{impact}）｜{it['source']}")
     if not high and not normal:
         lines.append("本时段无新增重大动态")
+        if errors and errors >= total:
+            lines.append("（新闻源本轮未取到，稍后会自动重试）")
     lines.append("")
     lines.append("最新价：" + "｜".join(price_parts))
     text = "\n".join(lines)
