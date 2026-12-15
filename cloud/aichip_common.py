@@ -171,79 +171,59 @@ def fetch_dividends(start_date, days=9):
     return out
 
 
-# ---------------------------------------------------------------- 宏观日历（Forex Factory）
-def _ff_days(week_param):
-    html = _get(f"https://www.forexfactory.com/calendar?week={week_param}",
-                headers=UA_HTML, timeout=25).decode("utf-8", "replace")
-    i = html.find("window.calendarComponentStates[1] =")
-    if i < 0:
-        raise RuntimeError("FF calendar state not found")
-    seg = html[i:]
-    j = seg.find("days:")
-    if j < 0:
-        raise RuntimeError("FF days key not found")
-    start = seg.find("[", j)
-    depth = 0
-    instr = False
-    esc = False
-    end = None
-    for k in range(start, len(seg)):
-        ch = seg[k]
-        if instr:
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                instr = False
-        else:
-            if ch == '"':
-                instr = True
-            elif ch == "[":
-                depth += 1
-            elif ch == "]":
-                depth -= 1
-                if depth == 0:
-                    end = k + 1
-                    break
-    if end is None:
-        raise RuntimeError("FF days array not closed")
-    return json.loads(seg[start:end])
-
-
-def _sunday(d):
-    return d - timedelta(days=(d.weekday() + 1) % 7)
+# ---------------------------------------------------------------- 宏观日历（TradingView 经济日历）
+TV_HEADERS = {
+    **UA_JSON,
+    "Origin": "https://www.tradingview.com",
+    "Referer": "https://www.tradingview.com/",
+}
+MACRO_TERMS = (
+    "cpi", "inflation rate", "ppi", "pce", "non farm payrolls", "nonfarm payrolls",
+    "unemployment rate", "average hourly earnings", "jolts", "fomc",
+    "fed interest rate", "gdp", "retail sales", "ism", "consumer confidence",
+    "michigan consumer sentiment",
+)
 
 
 def fetch_macro(now, days=7):
-    """未来 N 天内美国高影响宏观事件（Forex Factory 高影响 USD）"""
-    weeks = {}
-    for d in (now, now + timedelta(days=days)):
-        ws = _sunday(d.date())
-        weeks[ws] = ws
+    """未来 N 天内美国高影响宏观事件（TradingView 经济日历，importance=1）"""
+    start = (now.astimezone(timezone.utc) - timedelta(hours=2)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z")
+    end = (now.astimezone(timezone.utc) + timedelta(days=days)).strftime(
+        "%Y-%m-%dT%H:%M:%S.000Z")
+    url = ("https://economic-calendar.tradingview.com/events?"
+           + urllib.parse.urlencode({"from": start, "to": end, "countries": "US"}))
+    j = _json(url, headers=TV_HEADERS, timeout=25)
     events = {}
-    for ws in weeks:
-        param = f"{ws.strftime('%b').lower()}{ws.day}.{ws.year}"
-        for day in _ff_days(param):
-            for e in day.get("events") or []:
-                if e.get("currency") != "USD":
-                    continue
-                if (e.get("impactName") or "").lower() != "high":
-                    continue
-                ts = e.get("dateline")
-                if not ts:
-                    continue
-                dt = datetime.fromtimestamp(ts, timezone.utc).astimezone(CST)
-                if not (now <= dt <= now + timedelta(days=days)):
-                    continue
-                eid = e.get("id") or e.get("ebaseId") or (e.get("name"), ts)
-                events[eid] = {
-                    "name": (e.get("name") or "").strip(),
-                    "dt": dt,
-                    "forecast": (e.get("forecast") or "").strip(),
-                    "previous": (e.get("previous") or "").strip(),
-                    "actual": (e.get("actual") or "").strip(),
-                }
+    for e in j.get("result") or []:
+        title = (e.get("title") or "").strip()
+        low = title.lower()
+        if not any(k in low for k in MACRO_TERMS):
+            continue
+        try:
+            imp = int(e.get("importance"))
+        except (TypeError, ValueError):
+            imp = 0
+        if imp < 1:
+            continue
+        ds = e.get("date")
+        if not ds:
+            continue
+        try:
+            dt = datetime.fromisoformat(ds.replace("Z", "+00:00")).astimezone(CST)
+        except ValueError:
+            continue
+        if not (now <= dt <= now + timedelta(days=days)):
+            continue
+        eid = e.get("id") or (title, ds)
+        events[eid] = {
+            "name": title,
+            "dt": dt,
+            "forecast": e.get("forecast"),
+            "previous": e.get("previous"),
+            "unit": (e.get("unit") or "").strip(),
+            "importance": imp,
+        }
     return sorted(events.values(), key=lambda x: x["dt"])
 
 

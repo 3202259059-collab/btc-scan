@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """AI 算力三巨头（NVDA/AVGO/MU）事件与仓位提醒 · 云端每日 08:30
 
-数据：Nasdaq 财报日历 / 分红日历 + Forex Factory 美国高影响宏观 +
+数据：Nasdaq 财报日历 / 分红日历 + TradingView 美国高影响宏观 +
       Nasdaq 实时价与 52 周区间 / 1 年目标价。推送：Bark。
 """
 import os
@@ -42,9 +42,20 @@ MACRO_REPL = [
     ("Core Retail Sales", "核心零售销售"),
     ("Core PPI", "核心 PPI"),
     ("Retail Sales", "零售销售"),
+    ("Core Inflation Rate", "核心 CPI"),
+    ("Inflation Rate", "CPI"),
     ("PPI", "PPI"),
     ("CPI", "CPI"),
+    ("Non Farm Payrolls", "非农就业"),
     ("Nonfarm Payrolls", "非农就业"),
+    ("Unemployment Rate", "失业率"),
+    ("Fed Interest Rate Decision", "美联储利率决议"),
+    ("FOMC Statement", "FOMC 声明"),
+    ("FOMC Press Conference", "美联储发布会"),
+    ("ISM Manufacturing PMI", "ISM 制造业 PMI"),
+    ("ISM Services PMI", "ISM 服务业 PMI"),
+    ("JOLTS Job Openings", "JOLTS 职位空缺"),
+    ("GDP Growth Rate", "GDP 增速"),
     ("Initial Jobless Claims", "初请失业金"),
     ("Michigan Consumer Sentiment", "密歇根消费者信心"),
     ("Final GDP", "GDP 终值"),
@@ -56,7 +67,9 @@ def macro_cn(name):
     n = name or ""
     for a, b in MACRO_REPL:
         n = n.replace(a, b)
-    n = n.replace("m/m", "（环比）").replace("q/q", "（环比）").replace("y/y", "（同比）")
+    n = (n.replace("MoM", "（环比）").replace("YoY", "（同比）")
+         .replace("QoQ", "（环比）").replace("m/m", "（环比）")
+         .replace("q/q", "（环比）").replace("y/y", "（同比）"))
     n = n.replace(" （", "（").replace("  ", " ")
     return n.strip()
 
@@ -84,6 +97,17 @@ def countdown(ev, now):
     if d <= 0:
         return "今天", d
     return f"T-{d}", d
+
+
+def fmt_val(v, unit=""):
+    if v is None:
+        return "未取到"
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    s = str(v)
+    if unit and not s.endswith(unit):
+        s += unit
+    return s
 
 
 def when_text(ev):
@@ -163,6 +187,7 @@ def build_events(now, today_et):
         events.append({
             "kind": "macro", "name": m["name"], "dt": m["dt"], "timed": True,
             "forecast": m["forecast"], "previous": m["previous"],
+            "unit": m.get("unit") or "",
         })
 
     events.sort(key=lambda x: x["dt"])
@@ -202,8 +227,9 @@ def compose(now, events, quotes, macro_error):
         else:
             name = "美国宏观 " + macro_cn(ev["name"])
             extra = ""
-            if ev.get("forecast") or ev.get("previous"):
-                extra = f"预期 {ev.get('forecast') or '未取到'}，前值 {ev.get('previous') or '未取到'}"
+            if ev.get("forecast") is not None or ev.get("previous") is not None:
+                extra = (f"预期 {fmt_val(ev.get('forecast'), ev.get('unit'))}，"
+                         f"前值 {fmt_val(ev.get('previous'), ev.get('unit'))}")
         line = f"· {when_text(ev)} {name}"
         if extra:
             line += f"（{extra}）"
@@ -236,7 +262,11 @@ def compose(now, events, quotes, macro_error):
             names = [macro_cn(x["name"]) for x in grp]
             exps = []
             for x in grp:
-                exps.append(f"{macro_cn(x['name'])} 预期 {x.get('forecast') or '未取到'} / 前值 {x.get('previous') or '未取到'}")
+                exps.append(
+                    f"{macro_cn(x['name'])} 预期 "
+                    f"{fmt_val(x.get('forecast'), x.get('unit'))} / 前值 "
+                    f"{fmt_val(x.get('previous'), x.get('unit'))}"
+                )
             para.append(f"● 美国宏观｜{dt:%m-%d %H:%M}")
             para.append("· 市场预期：" + "；".join(exps))
             para.append("· 仓位自查：当前仓位是否过重？能否承受数据公布瞬间 ±3% 波动？")
