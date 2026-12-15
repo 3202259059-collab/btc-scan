@@ -1,0 +1,38 @@
+name: aichip-events
+
+on:
+  schedule:
+    - cron: "30 0 * * *"  # 每日 08:30 北京时间
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只生成不推送"
+        required: false
+        default: "false"
+        type: string
+
+concurrency:
+  group: aichip-events
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run event alert
+        working-directory: cloud
+        env:
+          BARK_URL: ${{ secrets.BARK_URL }}
+          BARK_GROUP: ai-chip
+          AICHIP_DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 aichip_events.py

@@ -32,7 +32,8 @@ def send_bark(text, title="BTC 消息面扫描"):
     url = os.environ["BARK_URL"].rstrip("/")
     base, _, key = url.rpartition("/")
     return _post(f"{base}/push", {"device_key": key, "title": title,
-                                  "body": text, "group": "btc-scan"})
+                                  "body": text,
+                                  "group": os.environ.get("BARK_GROUP", "btc-scan")})
 
 
 def send_feishu(text, title="BTC 消息面扫描"):
@@ -84,7 +85,10 @@ def send(text, title="BTC 消息面扫描"):
         if not all(os.environ.get(k) for k in keys):
             continue
         try:
-            fn(text) if name != "email" else fn(text, title)
+            if name == "telegram":
+                fn(text)
+            else:
+                fn(text, title)
             results.append((name, True, ""))
         except Exception as e:  # noqa: BLE001
             results.append((name, False, str(e)[:120]))
