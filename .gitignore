@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .env
 cloud/aichip_news_state.json
+cloud/us_reversal_state.json

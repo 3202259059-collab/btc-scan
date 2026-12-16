@@ -1,0 +1,46 @@
+name: us-reversal
+
+on:
+  schedule:
+    - cron: "0 0 * * 2-6"  # 美股收盘后：北京时间周二至周六 08:00
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只生成不推送"
+        required: false
+        default: "false"
+        type: string
+
+concurrency:
+  group: us-reversal
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore reversal state
+        uses: actions/cache@v4
+        with:
+          path: cloud/us_reversal_state.json
+          key: us-reversal-state-${{ github.run_id }}
+          restore-keys: |
+            us-reversal-state-
+
+      - name: Run reversal check
+        working-directory: cloud
+        env:
+          BARK_URL: ${{ secrets.BARK_URL }}
+          BARK_GROUP: us-reversal
+          USREV_DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 us_reversal.py
