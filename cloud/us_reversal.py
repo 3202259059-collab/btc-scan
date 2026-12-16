@@ -5,7 +5,7 @@
 标的：QQQ, SPY（大盘）+ SOXX, NVDA（半导体/龙头确认）
 严格确认条件（日线，需连续 2 个交易日全部满足）：
   - QQQ / SPY：收盘 > 50 日线 且 > 200 日线；RSI14 > 50；MACD DIF > DEA
-  - SOXX / NVDA：收盘 > 50 日线；RSI14 > 50；MACD DIF > DEA
+  - SOXX / NVDA：收盘 > 50 日线 且 > 200 日线；RSI14 > 50；MACD DIF > DEA
 另加前提：QQQ 最近 60 个交易日内曾位于 200 日线下方（即从熊市/深度回调中反转，
 不是上升趋势里的第一次条件达标）。
 
@@ -42,8 +42,8 @@ TITLE = "美股反转确认"
 SYMBOLS = {
     "QQQ": {"asset": "etf", "need_200": True},
     "SPY": {"asset": "etf", "need_200": True},
-    "SOXX": {"asset": "etf", "need_200": False},
-    "NVDA": {"asset": "stocks", "need_200": False},
+    "SOXX": {"asset": "etf", "need_200": True},
+    "NVDA": {"asset": "stocks", "need_200": True},
 }
 
 
@@ -266,15 +266,10 @@ def main():
     lines = [f"【{TITLE}】{trigger:%Y-%m-%d}（美东收盘）"]
     for sym in ("QQQ", "SPY", "SOXX", "NVDA"):
         v = series[sym][trigger]
-        if SYMBOLS[sym]["need_200"]:
-            lines.append(
-                f"{sym} {v['close']:.2f}｜50日 {v['sma50']:.2f} / 200日 {v['sma200']:.2f}"
-                f"｜RSI {v['rsi']:.1f}｜MACD 多头"
-            )
-        else:
-            lines.append(
-                f"{sym} {v['close']:.2f}｜>50日 {v['sma50']:.2f}｜RSI {v['rsi']:.1f}｜MACD 多头"
-            )
+        lines.append(
+            f"{sym} {v['close']:.2f}｜50日 {v['sma50']:.2f} / 200日 {v['sma200']:.2f}"
+            f"｜RSI {v['rsi']:.1f}｜MACD 多头"
+        )
     lines.append("条件：四标的全部达标且连续2个交易日；QQQ此前处于200日线下方。")
     qv = qqq[trigger]
     lines.append(f"失效位：QQQ 收盘跌破 200 日线 {qv['sma200']:.2f} 即信号失效。")
